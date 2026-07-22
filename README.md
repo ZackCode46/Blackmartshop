@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BlackMartShop
 
-## Getting Started
+E-commerce marketplace dengan 4 role (ADMIN, BUYER, SELLER, CS), verifikasi wajah untuk
+transfer saldo antar akun, dan pembayaran QRIS via Xendit.
 
-First, run the development server:
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env   # isi semua nilainya
+npx prisma migrate deploy
+npx prisma generate
+npm run build
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Isi `.env`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variabel | Keterangan |
+|---|---|
+| `DATABASE_URL` | Koneksi PostgreSQL |
+| `NEXTAUTH_URL`, `NEXTAUTH_SECRET` | Wajib untuk NextAuth (`openssl rand -hex 32` untuk secret) |
+| `GOOGLE_CLIENT_ID/SECRET`, `FACEBOOK_CLIENT_ID/SECRET` | Login OAuth (opsional, bisa dikosongkan kalau tidak dipakai) |
+| `FACE_AUTH_SERVICE_URL`, `FACE_AUTH_SERVICE_KEY` | Alamat & shared-secret ke `face-auth-service/` (lihat di bawah) |
+| `XENDIT_SECRET_KEY`, `XENDIT_CALLBACK_TOKEN` | Dari dashboard Xendit — Settings > API Keys & Settings > Webhooks |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Jadikan akun pertama sebagai ADMIN
 
-## Learn More
+Tidak ada jalur signup untuk admin lewat form (sengaja, demi keamanan). Daftar biasa dulu,
+lalu jalankan:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run make-admin -- emailkamu@gmail.com
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Jalankan face-auth-service (wajib untuk fitur transfer saldo)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cd face-auth-service
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --host 127.0.0.1 --port 8001
+```
 
-## Deploy on Vercel
+Lihat `face-auth-service/README.md` untuk detail & batasan teknisnya.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Struktur role
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **ADMIN** — satu-satunya cara jadi admin lewat `npm run make-admin`. Kelola user/role,
+  moderasi produk, verifikasi pengajuan seller, pantau transaksi, kelola voucher — semua di `/dashboard`.
+- **BUYER** — role default saat daftar. Bisa belanja, upgrade jadi seller, verifikasi wajah untuk transfer saldo.
+- **SELLER** — didapat lewat pengajuan di `/account` (tab "Jadi Seller") yang di-approve admin.
+  Kelola produk sendiri di `/seller/products`.
+- **CS** — hanya bisa di-assign oleh admin lewat `/dashboard` (Kelola User). Akses `/cs-dashboard`.
+
+## Yang belum ada / batasan yang perlu diketahui
+
+- Foto KTP/selfie/seller docs disimpan di disk lokal (`storage/`) — kalau hosting di
+  platform serverless (Vercel dkk), ini **tidak persist**. Butuh diganti ke S3/Cloudinary
+  untuk itu.
+- Transfer saldo adalah ledger internal (bukan uang asli/bank) — konsultasikan ke ahli
+  hukum sebelum dipakai dengan uang sungguhan (di Indonesia ini masuk ranah regulasi BI).
+- Verifikasi wajah pakai blink-detection + face-matching biasa (bukan iris/kornea beneran —
+  itu butuh sensor inframerah yang tidak dimiliki webcam biasa). Cukup untuk mencegah
+  penipuan kasual (foto statis), bukan bank-grade eKYC.
+- Notifikasi email/push belum ada.

@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BUYER
+  SELLER
+  CS
+}
+
+enum SellerStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  image     String?
+  emailVerified DateTime?
+  role      Role     @default(BUYER)
+
+  // Hashed password for credentials login. Null for OAuth-only accounts
+  // (Google/Facebook users who never set a password).
+  password  String?
+
+  phone     String?
+  address   String?
+  city      String?
+  postal    String?
+
+  // Seller upgrade application. A BUYER applies with store info + ID
+  // documents, an ADMIN approves/rejects — role only flips to SELLER
+  // on approval, it's not instant self-service.
+  sellerStatus      SellerStatus @default(NONE)
+  storeName         String?
+  storeDescription  String?
+  idPhotoPath       String?   // KTP — stored outside /public, served via authed route
+  selfiePhotoPath   String?   // selfie holding KTP — same as above
+  sellerNote        String?   // admin's rejection reason, shown back to the applicant
+  sellerAppliedAt   DateTime?
+  sellerReviewedAt  DateTime?
+
+  // Face verification — required before this account can send/receive
+  // wallet transfers. faceRefPhotoPath is the reference photo matched
+  // against at verification time (reuses the seller selfie if present).
+  faceRefPhotoPath String?
+  faceVerifiedAt   DateTime?
+
+  // Internal ledger balance in Rupiah. This is a closed-loop "saldo",
+  // not a bank account — see docs/wallet-transfer.md before enabling
+  // real cash-out.
+  walletBalance Int @default(0)
+
+  createdAt DateTime @default(now())
+
+  products  Product[]
+  orders    Order[]
+
+  accounts Account[]
+  sessions Session[]
+
+  transfersSent     Transfer[] @relation("TransferSender")
+  transfersReceived Transfer[] @relation("TransferReceiver")
+}
+
+enum ProductCondition {
+  BARU
+  BEKAS
+}
+
+model Product {
+  id          String            @id @default(cuid())
+  name        String
+  price       Int
+  stock       Int
+  type        ProductCondition  @default(BARU)
+  image       String?
+  description String?
+
+  sellerId String
+  seller   User @relation(fields: [sellerId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  items OrderItem[]
+}
+
+enum PaymentMethod {
+  COD
+  BANK_TRANSFER
+  QRIS
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+model Order {
+  id        String   @id @default(cuid())
+  userId    String
+  total     Int
+
+  status        OrderStatus   @default(PENDING)
+  paymentMethod PaymentMethod
+  paymentStatus PaymentStatus @default(PENDING)
+
+  invoiceUrl String?
+  externalId String? @unique
+
+  address String?
+  phone   String?
+
+  voucherCode    String?
+  discountAmount Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  user  User @relation(fields: [userId], references: [id])
+  items OrderItem[]
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  productId String
+  qty       Int
+  price     Int
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model Voucher {
+  id       String  @id @default(cuid())
+  code     String  @unique
+  discount Int
+  active   Boolean @default(true)
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  roomId    String
+  from      String   // user id atau "cs"
+  text      String
+  createdAt DateTime @default(now())
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+enum TransferStatus {
+  SUCCESS
+  FAILED
+}
+
+model Transfer {
+  id       String @id @default(cuid())
+  amount   Int
+  note     String?
+
+  senderId   String
+  receiverId String
+
+  sender   User @relation("TransferSender", fields: [senderId], references: [id])
+  receiver User @relation("TransferReceiver", fields: [receiverId], references: [id])
+
+  status    TransferStatus @default(SUCCESS)
+  createdAt DateTime       @default(now())
+
+  @@index([senderId])
+  @@index([receiverId])
+}
