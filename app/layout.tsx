@@ -6,10 +6,14 @@ import Providers from "./providers"
 import { RoleAwareNavLinks, NavAuthActions } from "@/components/NavAuthActions"
 
 export const metadata = {
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  manifest: "/site.webmanifest",
   title: "BlackMartShop",
   description: "Electronics marketplace",
 }
-
 export default function RootLayout({
   children,
 }: {
