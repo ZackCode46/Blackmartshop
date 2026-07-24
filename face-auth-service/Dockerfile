@@ -1,3 +1,4 @@
+
 # Dipakai Render (atau host Docker apa pun) untuk menjalankan face-auth-service.
 # Base image "slim" tetap butuh cmake + compiler C++ manual karena dlib
 # (dependency face-recognition) compile dari source — itu yang nggak ada
@@ -12,6 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libgl1 \
     libglib2.0-0 \
+    libgles2 \
+    libegl1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
  
